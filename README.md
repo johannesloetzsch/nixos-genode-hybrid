@@ -1,17 +1,41 @@
-# Genode + NixOS
+# nixos-genode-hybrid (diskoimage bisect)
 
-This repo provides tooling for:
+Goal: build a declarative disko image (nixpkgs GRUB, BIOS+EFI hybrid) that boots Linux and Genode/Sculpt (QEMU + USB stick).
 
-* installing NixOS+Genode as a [dualboot](./dualboot) setup
-  * The NixOS installation can run on bare metal or in a VM on top of Genode
+## Build (disko image)
 
-* building [vbox](./vbox) based VMs
+```sh
+nix build --print-out-paths \
+  .#nixosConfigurations.nixos-and-genode.config.system.build.diskoImagesScript \
+  -o diskoImagesScript
 
+./diskoImagesScript --build-memory 2048
+# => ./main.raw
+```
 
-## Installation
+## QEMU
 
-The installing of NixOS is automated via disko+flake.nix.
+```sh
+# BIOS (SeaBIOS) — serial log + SDL window
+qemu-system-x86_64 \
+  -display sdl -accel kvm -cpu host -machine q35 -m 1024 \
+  -serial file:./serial.log \
+  -netdev user,id=net0 -device e1000,netdev=net0 \
+  -drive format=raw,file=./main.raw
+```
 
-Installing Sculpt OS is possible via a shell [script](./dualboot/install_sculpt.sh).
+```sh
+# OVMF (EFI firmware) via nix, then rw copy for VARS
+OVMF=$(nix build --no-link --print-out-paths nixpkgs#OVMF.fd)
+cp "$OVMF/FV/OVMF_VARS.fd" ./OVMF_VARS.fd
+chmod +w ./OVMF_VARS.fd
 
-> See the detailed [Setup instructions](./dualboot/README.md)
+# EFI (OVMF) — serial log + SDL window
+qemu-system-x86_64 \
+  -display sdl -accel kvm -cpu host -machine q35 -m 1024 \
+  -drive if=pflash,format=raw,readonly=on,file="$OVMF/FV/OVMF_CODE.fd" \
+  -drive if=pflash,format=raw,file=./OVMF_VARS.fd \
+  -serial file:./serial-efi.log \
+  -netdev user,id=net0 -device e1000,netdev=net0 \
+  -drive format=raw,file=./main.raw
+```

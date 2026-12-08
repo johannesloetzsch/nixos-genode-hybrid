@@ -1,30 +1,37 @@
-# Edit this configuration file to define what should be installed on
-# your system. Help is available in the configuration.nix(5) man page, on
-# https://search.nixos.org/options and in the NixOS manual (`nixos-help`).
-
 { config, lib, pkgs, ... }:
 
 {
-  imports =
-    [ # Include the results of the hardware scan.
-      ./hardware-configuration.nix
-      ./genode-bootloader.nix
+  imports = [
+    ./hardware-configuration.nix
+    ./genode-bootloader.nix
+    ../nix/shared/default.nix
+  ];
 
-      ../nix/shared/default.nix
-      ../nix/shared/vboxsf.nix
-    ];
+  networking.hostName = "nixos-genode-hybrid";
+  networking.networkmanager.enable = true;
+  networking.useDHCP = lib.mkDefault true;
 
+  # QEMU debug: serial console + root autologin (test image only)
+  boot.kernelParams = [ "console=ttyS0,115200n8" "console=tty1" ];
+  services.getty.autologinUser = "root";
+  systemd.services."serial-getty@ttyS0" = {
+    enable = true;
+    wantedBy = [ "getty.target" ];
+    serviceConfig.Restart = "always";
+  };
 
-  networking.hostName = "nixos-and-genode";  ## Define your hostname. Use the same name in flake.nix
-  networking.hostId = "57d429f6";  ## Required for zfs
-
-  networking.networkmanager.enable = true;  ## Easiest to use and most distros use this by default.
+  # USB boot (HW stick): initrd needs storage/USB drivers for root-on-USB
+  boot.initrd.availableKernelModules = [
+    "ahci" "sd_mod" "sr_mod"
+    "usb_storage" "uas" "xhci_pci" "ehci_pci" "uhci_hcd"
+    "virtio_pci" "virtio_blk" "virtio_scsi"
+  ];
+  # emergency shell without password (debug/rescue)
+  boot.initrd.systemd.enable = true;
+  boot.initrd.systemd.emergencyAccess = true;
 
   environment.systemPackages = with pkgs; [
-    tmux git
-    wget
-    htop atop
-    chromium
+    tmux git vim wget htop
   ];
 
   programs.vim = {
@@ -32,39 +39,16 @@
     defaultEditor = true;
   };
 
-  virtualisation.virtualbox.host.enable = true;
-  boot.blacklistedKernelModules = [ "kvm_intel" ];
+  services.xserver.enable = false;
 
-  fileSystems."/genode" = {
-    fsType = "vboxsf";
-    device = "shared";
-    noCheck = true;
-    options = [ "nofail" ];
-  };
-
-
-  specialisation."root2".configuration = {
-    boot.kernelParams = [ "fsinfo.root=zroot/root2" ];
-  };
-
-
-  services.xserver = {
-    enable = true;
-    displayManager.lightdm.enable = true;
-    desktopManager.mate.enable = true;
-  };
-
-
-  # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users."user" = {
     isNormalUser = true;
-    extraGroups = [ "wheel" "networkmanager" "vboxusers" ];
-    packages = with pkgs; [];
+    extraGroups = [ "wheel" "networkmanager" ];
+    initialPassword = "user";
   };
 
   services.openssh.enable = true;
-  services.openssh.settings.PermitRootLogin = "prohibit-password";  ## authorized_keys only
-
+  services.openssh.settings.PermitRootLogin = "prohibit-password";
 
   system.stateVersion = "25.05";
 }
