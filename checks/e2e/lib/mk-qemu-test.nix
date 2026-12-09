@@ -3,7 +3,17 @@
 let
   oracle = ../oracle/sculpt_gui_oracle.pl;
   runTest = ./run-test.sh;
-  ovmf = pkgs.OVMF.fd;
+  # Pinned OVMF: nixpkgs c5553051 (OVMF 202611) breaks EFI Genode loopback
+  # (GRUB->NOVA handoff, then no GUI/OVMF #PF symptom class) while OVMF 202411
+  # from 2795c506 is green. qemu/image remained on current nixpkgs (validated).
+  # Evidence: plan/genode-bisect/facts/input-bisect-nixpkgs-prev-lock-2795c506-disko-master-kept.md
+  # and runtime split experiments (old-qemu+old-ovmf PASS, new-qemu+old-ovmf PASS).
+  pkgsOvmf = import (builtins.fetchTree {
+    type = "github"; owner = "NixOS"; repo = "nixpkgs";
+    rev = "2795c506fe8fb7b03c36ccb51f75b6df0ab2553f";
+    narHash = "sha256-W7lqHp0qZiENCDwUZ5EX/lNhxjMdNapFnbErcbnP11Q=";
+  }) { system = pkgs.stdenv.hostPlatform.system; };
+  ovmf = pkgsOvmf.OVMF.fd;
 in
 pkgs.runCommand "e2e-${name}" {
   requiredSystemFeatures = [ "kvm" ];
