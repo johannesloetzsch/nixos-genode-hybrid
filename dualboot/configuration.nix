@@ -27,7 +27,7 @@
     "virtio_pci" "virtio_blk" "virtio_scsi"
   ];
   # emergency shell without password (debug/rescue)
-  boot.initrd.systemd.enable = true;
+  #boot.initrd.systemd.enable = true;
   boot.initrd.systemd.emergencyAccess = true;
 
   environment.systemPackages = with pkgs; [

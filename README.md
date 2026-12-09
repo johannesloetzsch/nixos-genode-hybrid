@@ -39,3 +39,25 @@ qemu-system-x86_64 \
   -netdev user,id=net0 -device e1000,netdev=net0 \
   -drive format=raw,file=./main.raw
 ```
+
+## Checks
+
+```sh
+# BIOS Genode checks — delete and rebuild (green)
+nix store delete \
+  $(nix build --print-out-paths --no-link \
+    .#checks.x86_64-linux.e2e-bios-genode-native \
+    .#checks.x86_64-linux.e2e-bios-genode-latest \
+    .#checks.x86_64-linux.e2e-bios-genode-loopback \
+    .#checks.x86_64-linux.e2e-bios-genode-legacy)
+
+nix build -L --no-link \
+  .#checks.x86_64-linux.e2e-bios-genode-native \
+  .#checks.x86_64-linux.e2e-bios-genode-latest \
+  .#checks.x86_64-linux.e2e-bios-genode-loopback \
+  .#checks.x86_64-linux.e2e-bios-genode-legacy
+
+
+# complete flake check (e2e-efi-genode-loopback is broken -> FAILED)
+nix flake check --keep-going -L
+```
