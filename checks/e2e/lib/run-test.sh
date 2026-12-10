@@ -177,6 +177,54 @@ if [ "$KIND" = "linux" ]; then
   exit 0
 fi
 
+if [ "$KIND" = "linux-initrd" ]; then
+  # Minimal proof for BIOS-Linux slice: GRUB loaded kernel+initrd and kernel started.
+  # Does not require a mounted NixOS root or login/services.
+  start=$(date +%s)
+  while [ $(( $(date +%s) - start )) -lt "$TIMEOUT_S" ]; do
+    if grep -aqE "Run /init as init process|Freeing unused kernel memory|Welcome to emergency mode|Emergency shell|LIBRETOY-LIVE-READY" "$SERIAL" 2>/dev/null; then break; fi
+    if grep -aqE "Kernel panic - not syncing|not syncing: VFS: Unable to mount root fs" "$SERIAL" 2>/dev/null; then
+      # VFS panic is still evidence kernel+initrd started; record as distinct failure.
+      tail -n 120 "$SERIAL" >&2 || true
+      fail "linux-initrd panic after kernel/initrd handoff"
+    fi
+    sleep 1
+  done
+  if grep -aqE "Run /init as init process|Freeing unused kernel memory|Welcome to emergency mode|Emergency shell|LIBRETOY-LIVE-READY" "$SERIAL" 2>/dev/null; then
+    log "PASS:linux-initrd-started"
+    echo "RESULT=PASS" > "$OUT/result"
+    exit 0
+  fi
+  tail -n 120 "$SERIAL" >&2 || true
+  fail "no linux initrd marker within ${TIMEOUT_S}s"
+fi
+
+if [ "$KIND" = "linux-initrd-shell" ]; then
+  # Stronger proof: shell is interactive on serial and can execute a command.
+  start=$(date +%s)
+  while [ $(( $(date +%s) - start )) -lt "$TIMEOUT_S" ]; do
+    if grep -aq "LIBRETOY-LIVE-READY" "$SERIAL" 2>/dev/null; then break; fi
+    if grep -aqE "Kernel panic - not syncing|not syncing: VFS: Unable to mount root fs" "$SERIAL" 2>/dev/null; then
+      tail -n 120 "$SERIAL" >&2 || true
+      fail "linux-initrd-shell panic after kernel/initrd handoff"
+    fi
+    sleep 1
+  done
+  grep -aq "LIBRETOY-LIVE-READY" "$SERIAL" || { tail -n 120 "$SERIAL" >&2 || true; fail "no LIBRETOY-LIVE-READY within ${TIMEOUT_S}s"; }
+  log "PASS:linux-initrd-started"
+  sleep 2
+  echo 'echo "__E2E_PWD__$(pwd)__"' >> "$SER_IN"
+  start=$(date +%s)
+  while [ $(( $(date +%s) - start )) -lt 30 ]; do
+    if grep -aq "__E2E_PWD__/" "$SERIAL" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  grep -aq "__E2E_PWD__/" "$SERIAL" || { tail -n 120 "$SERIAL" >&2 || true; fail "shell command did not return expected pwd output"; }
+  log "PASS:linux-initrd-shell-pwd"
+  echo "RESULT=PASS" > "$OUT/result"
+  exit 0
+fi
+
 if [ "$KIND" = "genode" ]; then
   start=$(date +%s)
   attempt=0

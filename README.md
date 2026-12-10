@@ -1,8 +1,47 @@
-# nixos-genode-hybrid (diskoimage bisect)
+# nixos-genode-hybrid
 
-Goal: build a declarative disko image (nixpkgs GRUB, BIOS+EFI hybrid) that boots Linux and Genode/Sculpt (QEMU + USB stick).
+Goal: declarative image that boots Linux and Genode/Sculpt (QEMU + USB stick). Two image variants: mkLibreToy (target) and disko (reference).
 
-## Build (disko image)
+## mkLibreToy image
+
+Independent of disko (no disko dependency). BIOS Linux (initrd) + Genode native entry.
+
+### Build
+
+```sh
+nix build --no-link --print-out-paths --no-write-lock-file \
+  .#mklibretoy-e2e-bios-linux-image
+# => /nix/store/...-nixos-genode-hybrid-mklibretoy-bios-linux-0.0.1
+# image: <out>/nixos-genode-hybrid-mklibretoy-bios-linux.img
+```
+
+### QEMU (KVM)
+
+```sh
+img="$(nix build --no-link --print-out-paths --no-write-lock-file \
+  .#mklibretoy-e2e-bios-linux-image)/nixos-genode-hybrid-mklibretoy-bios-linux.img"
+qemu=/nix/store/c1qqfhwjfxrg1cr7cngz02f5a5bz1f7z-qemu-11.1.2/bin/qemu-system-x86_64
+
+# BIOS (KVM, SDL + serial)
+$qemu -enable-kvm -m 1024 -machine q35 -cpu host \
+  -drive format=raw,file="$img" -snapshot \
+  -serial stdio -display sdl -vga std \
+  -netdev user,id=net0 -device e1000,netdev=net0
+```
+
+### Check
+
+```sh
+# BIOS Linux initrd (mkLibreToy)
+nix build --no-link -L --no-write-lock-file \
+  .#checks.x86_64-linux.e2e-mklibretoy-bios-linux-initrd
+```
+
+## disko image
+
+Reference: nixpkgs GRUB, BIOS+EFI hybrid, built via disko.
+
+### Build
 
 ```sh
 nix build --print-out-paths \
@@ -13,7 +52,7 @@ nix build --print-out-paths \
 # => ./main.raw
 ```
 
-## QEMU
+### QEMU
 
 ```sh
 # BIOS (SeaBIOS) — serial log + SDL window
@@ -40,7 +79,7 @@ qemu-system-x86_64 \
   -drive format=raw,file=./main.raw
 ```
 
-## Checks
+### Checks
 
 ```sh
 # BIOS Genode checks — delete and rebuild (green)
